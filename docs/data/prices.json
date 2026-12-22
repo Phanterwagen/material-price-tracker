@@ -2,16 +2,16 @@
   "materials": {
     "aluminium": {
       "currency": "USD",
-      "last_fetch": "2026-12-22T09:54:15Z",
-      "error": "TimeoutError: no price after 30s, page title: 'Just a moment...'",
+      "last_fetch": "2026-12-22T10:31:25Z",
+      "error": null,
       "history": [
         {
           "date": "2026-12-22",
-          "price": 2703.6,
-          "change": -12.15,
-          "change_percent": -0.45,
-          "quoted_at": "2026-12-22T09:33:51Z",
-          "fetched_at": "2026-12-22T09:54:15Z"
+          "price": 2687.0,
+          "change": -28.75,
+          "change_percent": -1.06,
+          "quoted_at": "2026-12-22T10:26:41Z",
+          "fetched_at": "2026-12-22T10:31:25Z"
         }
       ],
       "name": "Aluminium",
@@ -19,8 +19,8 @@
     },
     "pvc": {
       "currency": "CNY",
-      "last_fetch": "2026-12-22T10:11:14Z",
-      "error": "TimeoutError: no price after 30s, page title: 'Just a moment...'",
+      "last_fetch": "2026-12-22T10:31:31Z",
+      "error": null,
       "history": [
         {
           "date": "2025-03-07",
@@ -28,7 +28,7 @@
           "change": 10.0,
           "change_percent": 0.21,
           "quoted_at": "2025-03-07T05:00:00Z",
-          "fetched_at": "2026-12-22T10:11:14Z"
+          "fetched_at": "2026-12-22T10:31:31Z"
         }
       ],
       "name": "Polyvinyl Chloride (DPVc1)",
