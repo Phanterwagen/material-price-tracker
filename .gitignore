@@ -1,0 +1,5 @@
+__pycache__/
+.venv/
+.pytest_cache/
+# Generated from docs/data/prices.json on every deploy
+docs/data/prices.xlsx

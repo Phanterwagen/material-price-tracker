@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material prices: aluminium and PVC</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f4f5f6; --card: #ffffff; --ink: #16202b; --muted: #5a6673; --line: #dde1e5;
+  --accent: #1f5fae; --button: #1f3a5f; --up: #12733a; --down: #b3261e; --warn-bg: #fdf1d8; --warn-ink: #6b4700;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #12171c; --card: #1b2229; --ink: #eef1f4; --muted: #a3afba; --line: #333d47;
+    --accent: #6ba6ee; --button: #2f5f9b; --up: #5fcf8b; --down: #ff8f86; --warn-bg: #3d3014; --warn-ink: #f6d998;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 48px; }
+header { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; margin-bottom: 24px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 14px; }
+.button { background: var(--button); color: #fff; text-decoration: none; font-weight: 600; padding: 11px 18px; border-radius: 6px; }
+.button:hover { filter: brightness(1.15); }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 22px; min-width: 0; }
+.price { font-size: 44px; font-weight: 700; line-height: 1.2; margin-top: 10px; }
+.price small { font-size: 18px; font-weight: 500; color: var(--muted); }
+.up { color: var(--up); } .down { color: var(--down); }
+.change { font-weight: 600; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 16px 0; font-size: 14px; }
+dt { color: var(--muted); } dd { margin: 0; }
+.note { background: var(--warn-bg); color: var(--warn-ink); border-radius: 6px; padding: 10px 12px; font-size: 14px; margin: 14px 0; }
+.chart { position: relative; margin: 12px 0; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { fill: var(--muted); font-size: 12px; }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: var(--card); font-size: 13px; padding: 4px 8px; border-radius: 4px; white-space: nowrap; transform: translateX(-50%); }
+.scroll { overflow: auto; max-height: 300px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--card); }
+footer { margin-top: 24px; }
+@media (max-width: 480px) {
+  .card { padding: 18px 14px; }
+  table { font-size: 13px; }
+  th, td { padding: 7px 4px; }
+  .chart text { font-size: 16px; }
+  .chart line { stroke-width: 1.5; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Material prices</h1>
+      <p class="muted" id="updated">Loading…</p>
+    </div>
+    <a class="button" href="data/prices.xlsx" download="material-prices.xlsx">Download as Excel</a>
+  </header>
+  <section id="cards" aria-live="polite"></section>
+  <footer class="muted">Data: Investing.com. Prices are collected several times a day and are not real-time.</footer>
+</main>
+
+<script>
+const STALE_DAYS = 5; // longer than a weekend plus a holiday
+const DAY = 86400000;
+const number = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signed = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });
+const time = value => value
+  ? new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tashkent" }) + " (Tashkent)"
+  : "never";
+const day = value => new Date(value + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// Text from the data file is always added as text, never as HTML
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attributes, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  if (text) node.textContent = text;
+  return node;
+}
+
+function chart(item) {
+  const rows = item.history;
+  const W = 460, H = 190, left = matchMedia("(max-width: 480px)").matches ? 76 : 58, right = 14, top = 28, bottom = 26;
+  const prices = rows.map(row => row.price);
+  const times = rows.map(row => Date.parse(row.date));
+  const pad = (Math.max(...prices) - Math.min(...prices)) * 0.1 || 1;
+  const low = Math.min(...prices) - pad, high = Math.max(...prices) + pad;
+  const x = t => left + (t - times[0]) / (times.at(-1) - times[0]) * (W - left - right);
+  const y = p => top + (high - p) / (high - low) * (H - top - bottom);
+
+  const picture = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${item.name} price history, values are in the table below` });
+  for (const value of [low + pad, (low + high) / 2, high - pad]) {
+    picture.append(svg("line", { x1: left, x2: W - right, y1: y(value), y2: y(value), stroke: "var(--line)" }));
+    picture.append(svg("text", { x: left - 8, y: y(value) + 4, "text-anchor": "end" }, number.format(value)));
+  }
+  picture.append(svg("text", { x: left, y: H - 6 }, day(rows[0].date)));
+  picture.append(svg("text", { x: W - right, y: H - 6, "text-anchor": "end" }, day(rows.at(-1).date)));
+  picture.append(svg("polyline", { points: rows.map((row, i) => `${x(times[i])},${y(row.price)}`).join(" "), fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round" }));
+  const dot = svg("circle", { r: 4.5, fill: "var(--accent)", stroke: "var(--card)", "stroke-width": 2 });
+  picture.append(dot);
+
+  const tip = el("div", { className: "tip", hidden: true });
+  const box = el("div", { className: "chart" }, picture, tip);
+  const select = i => {
+    dot.setAttribute("cx", x(times[i]));
+    dot.setAttribute("cy", y(rows[i].price));
+    tip.textContent = `${day(rows[i].date)}: ${number.format(rows[i].price)} ${item.currency}`;
+    tip.style.left = Math.min(80, Math.max(20, x(times[i]) / W * 100)) + "%";
+  };
+  select(rows.length - 1);
+  box.addEventListener("pointermove", event => {
+    const area = box.getBoundingClientRect();
+    const position = (event.clientX - area.left) / area.width * W;
+    let nearest = 0;
+    times.forEach((t, i) => { if (Math.abs(x(t) - position) < Math.abs(x(times[nearest]) - position)) nearest = i; });
+    select(nearest);
+    tip.hidden = false;
+  });
+  box.addEventListener("pointerleave", () => { tip.hidden = true; select(rows.length - 1); });
+  return box;
+}
+
+function table(item) {
+  const body = el("tbody");
+  for (const row of [...item.history].reverse()) {
+    body.append(el("tr", {}, el("td", { textContent: day(row.date) }), el("td", { textContent: number.format(row.price) }),
+      el("td", { textContent: signed.format(row.change) }), el("td", { textContent: signed.format(row.change_percent) + "%" })));
+  }
+  const head = el("tr", {}, ...["Date", `Price, ${item.currency}`, "Change", "Change %"].map(name => el("th", { textContent: name, scope: "col" })));
+  return el("div", { className: "scroll", tabIndex: 0, ariaLabel: `${item.name} price table`, role: "region" }, el("table", {}, el("thead", {}, head), body));
+}
+
+function card(item) {
+  const box = el("article", { className: "card" }, el("h2", { textContent: item.name }));
+  const last = item.history.at(-1);
+  if (last) {
+    const direction = last.change > 0 ? "up" : last.change < 0 ? "down" : "";
+    const arrow = { up: "▲ ", down: "▼ " }[direction] || "";
+    box.append(
+      el("p", { className: "price" }, number.format(last.price) + " ", el("small", { textContent: item.currency })),
+      el("p", { className: "change " + direction, textContent: `${arrow}${signed.format(last.change)} (${signed.format(last.change_percent)}%)` }));
+  } else {
+    box.append(el("p", { className: "note", textContent: "No price has been collected yet." }));
+  }
+  if (last && Date.now() - Date.parse(last.quoted_at) > STALE_DAYS * DAY) {
+    box.append(el("p", { className: "note", textContent: `⚠ Old price. The source has not updated this instrument since ${day(last.date)}.` }));
+  }
+  if (item.error) {
+    box.append(el("p", { className: "note", textContent: `⚠ The last attempt to get this price failed.${last ? " The previous price is shown." : ""}` }));
+  }
+  box.append(el("dl", {},
+    el("dt", { textContent: "Last fetch" }), el("dd", { textContent: time(item.last_fetch) }),
+    el("dt", { textContent: "Price time" }), el("dd", { textContent: last ? time(last.quoted_at) : "unknown" }),
+    el("dt", { textContent: "Source" }), el("dd", {}, el("a", { href: item.url, textContent: "Investing.com", target: "_blank", rel: "noopener" }))));
+  if (item.history.length > 1) box.append(chart(item));
+  if (last) box.append(table(item));
+  return box;
+}
+
+fetch("data/prices.json", { cache: "no-store" })
+  .then(response => { if (!response.ok) throw new Error(response.status); return response.json(); })
+  .then(data => {
+    const items = Object.values(data.materials);
+    const latest = items.map(item => item.last_fetch).filter(Boolean).sort().at(-1);
+    document.getElementById("updated").textContent = "Last data fetch: " + time(latest);
+    document.getElementById("cards").replaceChildren(...items.map(card));
+  })
+  .catch(() => { document.getElementById("updated").textContent = "Could not load the prices. Please refresh the page."; });
+</script>
+</body>
+</html>
