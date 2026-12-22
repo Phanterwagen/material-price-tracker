@@ -68,5 +68,6 @@ Chrome opens with a visible window, because Investing.com blocks headless Chrome
 
 ## Limitations
 
+- Investing.com is protected by Cloudflare. It sometimes shows a "Just a moment..." check to GitHub servers, so some scheduled runs get no price. Then the page keeps the last good price, shows a warning, and the run is marked as failed. Runs from a normal computer were not blocked in my tests. For steady collection, use `scripts/update_local.bat` as described above.
 - Prices are not real-time, and GitHub can start scheduled runs late.
 - If Investing.com changes its markup, `tracker/parser.py` must be updated.
